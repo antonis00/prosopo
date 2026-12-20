@@ -1,0 +1,7 @@
+# @package _global_
+defaults:
+  - override /data: rafdb
+  - override /model: clip_vit_b16
+
+trainer:
+  max_epochs: 30

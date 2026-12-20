@@ -1,0 +1,10 @@
+# @package _global_
+# Headline configuration: CLIP ViT-B/16 fine-tuned on AffectNet (8 classes).
+defaults:
+  - override /data: affectnet8
+  - override /model: clip_vit_b16
+
+trainer:
+  max_epochs: 20
+data:
+  batch_size: 128

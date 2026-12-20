@@ -1,0 +1,14 @@
+# Randomly initialised small CNN for CPU smoke tests and CI. Not for real training.
+name: tiny
+backbone: resnet10t
+pretrained: false
+img_size: 64
+drop_rate: 0.0
+drop_path_rate: 0.0
+lr: 1.0e-3
+backbone_lr_mult: 1.0
+weight_decay: 0.0
+warmup_epochs: 0.0
+label_smoothing: 0.1
+va_weight: 0.5
+tta_flip: true

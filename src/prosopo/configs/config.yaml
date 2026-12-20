@@ -1,0 +1,22 @@
+defaults:
+  - data: ferplus
+  - model: clip_vit_b16
+  - trainer: default
+  - _self_
+
+seed: 42
+# Metric used for checkpoint selection and early stopping, computed on the validation split.
+monitor: val/${data.monitor}
+early_stopping_patience: 5
+logger: csv  # csv | wandb
+wandb_project: facial-expression
+run_test: true  # evaluate the best checkpoint on the held-out test split after training
+
+hydra:
+  run:
+    dir: outputs/${data.name}/${model.name}/${now:%Y-%m-%d_%H-%M-%S}
+  sweep:
+    dir: multirun/${now:%Y-%m-%d_%H-%M-%S}
+    subdir: ${hydra.job.num}
+  job:
+    chdir: false
