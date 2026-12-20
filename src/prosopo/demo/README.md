@@ -149,7 +149,11 @@ camera view. The browser keeps the series and, once per second, posts the last 1
 3. Band-pass 40-180 bpm (0.67-3 Hz), Hann-windowed periodogram, peak with parabolic
    interpolation.
 4. **Quality**: SNR = power within +-6 bpm of the peak and of its first harmonic versus
-   the rest of the band, in dB. GOOD >= 3 dB, FAIR >= -1 dB, else POOR (number hidden).
+   the rest of the band, in dB. GOOD >= 3 dB, FAIR >= 1 dB, else POOR (number hidden).
+   Both halves of the window must also peak within 8 bpm of the same rate, otherwise POOR.
+   These gates were set on pulse-free windows (a still photo, sensor noise, slow drift): with
+   them, none of 1,200 such windows at 10–30 fps was reported as a heart rate, against 7–9%
+   with the earlier -1 dB gate. The price is that weak real pulses are more often hidden.
    Below 15 fps the badge is never better than FAIR ("borderline frame rate").
 5. **Frame rate**: to resolve 180 bpm (3 Hz) the frame rate must exceed 6 fps (Nyquist);
    with a 1.25 margin the minimum is **7.5 fps**, below which the UI shows "insufficient

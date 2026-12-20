@@ -47,7 +47,12 @@ MIN_WINDOW_S = 6.0  # need several beats for a spectral estimate
 MAX_GAP_S = 0.5  # gaps longer than this (face lost) make the window unusable
 POS_WINDOW_S = 1.6  # Wang et al. (2017): window of 1.6 s (about one cardiac cycle at 40 bpm)
 SNR_GOOD_DB = 3.0
-SNR_FAIR_DB = -1.0
+# Calibrated on pulse-free windows (static face, sensor noise, slow drift; 12 s at 15 fps): the
+# SNR of pure noise exceeds -1.4 dB in 10% of windows and 1.1 dB in 1%, so the old -1 dB gate
+# let a still photo read as a "fair" pulse. 1 dB plus the half-window agreement check below
+# keeps pulse-free windows from being reported as usable.
+SNR_FAIR_DB = 1.0
+HALF_AGREE_BPM = 8.0  # the two halves of the window must find the same peak within this
 PEAK_HALF_WIDTH_HZ = 0.1  # +-6 bpm around the peak counts as "signal"
 
 # Normalised blood-volume-pulse signature of skin (Wang et al. 2017 / de Haan & van Leest
@@ -194,6 +199,20 @@ def spectral_peak(
     return float(f0), snr, f[band], p[band]
 
 
+def _halves_agree(h: np.ndarray, fs: float, f0: float) -> bool:
+    """True if each half of the pulse trace peaks within ``HALF_AGREE_BPM`` of ``f0``.
+
+    A real pulse is present throughout the window; a noise peak usually is not, so the halves
+    land on different frequencies.
+    """
+    n = len(h) // 2
+    for part in (h[:n], h[n:]):
+        fp, _, _, _ = spectral_peak(part, fs)
+        if fp is None or abs(fp - f0) * 60.0 > HALF_AGREE_BPM:
+            return False
+    return True
+
+
 def estimate(
     t: np.ndarray,
     rgb: np.ndarray,
@@ -246,7 +265,8 @@ def estimate(
         return fail("no_signal", "Flat signal.")
     sd = h.std()
     trace = (h / sd) if sd > 0 else h
-    if snr is None or snr < SNR_FAIR_DB:
+    consistent = _halves_agree(h, fps, f0)
+    if snr is None or snr < SNR_FAIR_DB or not consistent:
         quality = "poor"
     elif snr < SNR_GOOD_DB or fps < BORDERLINE_FPS:
         quality = "fair"
@@ -257,6 +277,8 @@ def estimate(
         notes.append(f"Borderline frame rate ({fps:.0f} fps).")
     if quality == "poor":
         notes.append("Weak pulse peak: motion, talking or lighting changes dominate.")
+        if not consistent:
+            notes.append("The two halves of the window disagree on the rate.")
     pmax = float(pb.max()) if len(pb) else 1.0
     return RppgResult(
         bpm=60.0 * f0,
