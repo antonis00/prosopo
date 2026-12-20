@@ -1,0 +1,93 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  UV_FROZEN: "1" # never re-resolve in CI; uv.lock is the source of truth
+
+jobs:
+  lint:
+    name: Lint (ruff)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@07a047e608db84b3d8c06cd9a7c7dcc9c355c18e # v10.3.2
+        with:
+          python-version: "3.12"
+          enable-cache: true
+      # Only the dev group (ruff, pytest, mypy...), so lint never downloads torch.
+      - run: uv sync --only-group dev
+      - run: uv run --no-sync ruff check --output-format=github .
+      - run: uv run --no-sync ruff format --check --diff .
+
+  test:
+    name: Tests (Python ${{ matrix.python-version }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.11", "3.12"]
+    env:
+      # The environment is built with `uv pip` below (CPU-only torch); stop
+      # `uv run` from re-syncing it back to the CUDA wheels in uv.lock.
+      UV_NO_SYNC: "1"
+      PYTHONHASHSEED: "0"
+      CUBLAS_WORKSPACE_CONFIG: ":4096:8"
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@07a047e608db84b3d8c06cd9a7c7dcc9c355c18e # v10.3.2
+        with:
+          python-version: ${{ matrix.python-version }}
+          enable-cache: true
+          cache-suffix: cpu-torch
+
+      # Equivalent of `uv sync --all-extras`, but with CPU-only torch.
+      # The PyPI torch wheel in uv.lock pulls several GB of CUDA libraries that
+      # a CPU runner cannot use. We export the exact locked versions, drop the
+      # CUDA-only packages (nvidia-*, cuda-*, triton) and let uv fetch torch and
+      # torchvision at the same versions from the PyTorch CPU index
+      # (`--torch-backend cpu`). pyproject.toml and uv.lock are left untouched.
+      - name: Install locked dependencies (CPU torch)
+        run: |
+          uv venv
+          uv export --all-extras --no-hashes --no-annotate --no-header \
+            | grep -Ev '^(nvidia-|cuda-|triton==)' > "$RUNNER_TEMP/requirements-cpu.txt"
+          uv pip install --torch-backend cpu -r "$RUNNER_TEMP/requirements-cpu.txt"
+
+      - name: Show versions
+        run: uv run python -c "import sys, torch; print(sys.version); print('torch', torch.__version__, 'cuda', torch.version.cuda)"
+
+      - name: Pytest
+        run: uv run pytest --cov=prosopo --cov-report=term-missing --cov-report=xml
+
+      - name: Smoke train on synthetic data
+        run: |
+          uv run python scripts/make_synthetic_dataset.py --out data/processed/synthetic
+          uv run prosopo-train model=tiny trainer=smoke data=ferplus \
+            data.manifest=data/processed/synthetic/manifest.csv data.num_workers=0
+
+      # Advisory until the existing mypy errors are fixed; flip to blocking then.
+      - name: Mypy (advisory)
+        if: matrix.python-version == '3.12'
+        continue-on-error: true
+        run: uv run mypy src
+
+      - name: Upload coverage report
+        if: matrix.python-version == '3.12'
+        uses: actions/upload-artifact@v7
+        with:
+          name: coverage-xml
+          path: coverage.xml
+          if-no-files-found: ignore

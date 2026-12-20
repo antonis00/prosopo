@@ -1,0 +1,11 @@
+name: ferplus
+manifest: data/processed/ferplus/manifest.csv
+num_classes: 8
+monitor: acc
+batch_size: 64
+num_workers: 8
+balanced_sampling: false
+class_weighting: false
+randaugment: true
+random_erasing: 0.25
+extra_train_manifests: []

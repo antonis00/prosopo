@@ -1,0 +1,23 @@
+# Install once with `uv run pre-commit install`; run on everything with
+# `uv run pre-commit run --all-files`. Keep the ruff rev equal to the ruff
+# version in uv.lock so local hooks, `make lint` and CI agree.
+repos:
+  - repo: https://github.com/pre-commit/pre-commit-hooks
+    rev: v6.0.0
+    hooks:
+      - id: trailing-whitespace
+      - id: end-of-file-fixer
+      - id: check-yaml
+      - id: check-toml
+      - id: check-merge-conflict
+      - id: check-added-large-files
+        args: ["--maxkb=1024"] # weights and datasets never go in git
+        exclude: ^uv\.lock$
+      - id: detect-private-key
+
+  - repo: https://github.com/astral-sh/ruff-pre-commit
+    rev: v0.17.8
+    hooks:
+      - id: ruff-check
+        args: ["--fix"]
+      - id: ruff-format

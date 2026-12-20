@@ -1,0 +1,13 @@
+name: affectnet7
+manifest: data/processed/affectnet7/manifest.csv
+num_classes: 7  # contempt removed
+# AffectNet's test set is class-balanced while training is heavily skewed toward happy and
+# neutral, so we sample balanced batches and select on mean per-class recall.
+monitor: balanced_acc
+batch_size: 64
+num_workers: 8
+balanced_sampling: true
+class_weighting: false
+randaugment: true
+random_erasing: 0.25
+extra_train_manifests: []

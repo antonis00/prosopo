@@ -10,12 +10,12 @@ dist/
 build/
 *.egg-info/
 # Data, runs and weights never go in git
-data/
-outputs/
-multirun/
-reports/
-wandb/
-lightning_logs/
+/data/
+/outputs/
+/multirun/
+/reports/
+/wandb/
+/lightning_logs/
 *.ckpt
 *.pt
 *.onnx
