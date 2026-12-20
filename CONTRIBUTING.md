@@ -55,7 +55,8 @@ or downloaded weights.
 1. Add `src/prosopo/configs/model/<name>.yaml` (copy `convnext_base.yaml`). `backbone` is a
    [timm](https://github.com/huggingface/pytorch-image-models) model name, including the
    pretrained tag; set `img_size` to the backbone's native input size and tune `lr`,
-   `backbone_lr_mult` and `drop_path_rate`.
+   `layer_decay` (or `backbone_lr_mult` with `layer_decay: null`), `ema_decay` and
+   `drop_path_rate`.
 2. Check it builds: `uv run prosopo-train model=<name> model.pretrained=false trainer=smoke
    data.manifest=data/processed/synthetic/manifest.csv data.num_workers=0`.
 3. Optionally add `configs/experiment/<dataset>_<name>.yaml` with the tuned recipe.

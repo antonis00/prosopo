@@ -40,6 +40,8 @@ DATA_KEYS = {
     "balanced_sampling",
     "class_weighting",
     "randaugment",
+    "randaugment_magnitude",
+    "samples_per_epoch",
     "random_erasing",
     "extra_train_manifests",
 }
@@ -52,6 +54,8 @@ MODEL_KEYS = {
     "drop_path_rate",
     "lr",
     "backbone_lr_mult",
+    "layer_decay",
+    "ema_decay",
     "weight_decay",
     "warmup_epochs",
     "label_smoothing",
@@ -196,3 +200,28 @@ def test_affectnet7_and_rafdb_drop_contempt():
     assert _compose(["data=rafdb"]).data.num_classes == 7
     assert _compose(["data=affectnet8"]).data.num_classes == 8
     assert _compose(["data=ferplus"]).data.num_classes == 8
+
+
+def test_schedule_and_regularisation_defaults():
+    c = _compose([])
+    assert c.early_stopping_patience is None  # cosine schedule runs to the end
+    assert c.model.backbone == "vit_base_patch16_clip_quickgelu_224.openai"
+    assert c.model.layer_decay == 0.7
+    assert c.model.ema_decay == 0.9998
+    assert c.data.randaugment_magnitude == 7
+    assert _compose(["data=affectnet8"]).data.samples_per_epoch == 50000
+    assert _compose(["data=affectnet7"]).data.samples_per_epoch == 50000
+
+
+def test_ema_off_for_smoke_and_tiny():
+    assert _compose(["model=tiny"]).model.ema_decay is None
+    assert _compose(["trainer=smoke"]).model.ema_decay is None  # even with a real model
+    assert _compose(["trainer=smoke", "model.ema_decay=0.99"]).model.ema_decay == 0.99
+
+
+def test_clip_config_uses_quickgelu():
+    import timm
+
+    c = _compose(["model=clip_vit_b16"]).model
+    net = timm.create_model(c.backbone.partition(".")[0], pretrained=False)
+    assert type(net.blocks[0].mlp.act).__name__ == "QuickGELU"

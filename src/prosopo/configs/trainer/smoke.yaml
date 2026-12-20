@@ -1,11 +1,17 @@
-max_epochs: 1
-accelerator: cpu
-devices: 1
-precision: 32-true
-gradient_clip_val: 1.0
-accumulate_grad_batches: 1
-log_every_n_steps: 1
-deterministic: true
-limit_train_batches: 4
-limit_val_batches: 2
-limit_test_batches: 2
+# @package _global_
+# CPU smoke test. Packaged globally so it can also switch off the weight EMA (which needs more
+# than a handful of steps to mean anything), whatever model is selected.
+trainer:
+  max_epochs: 1
+  accelerator: cpu
+  devices: 1
+  precision: 32-true
+  gradient_clip_val: 1.0
+  accumulate_grad_batches: 1
+  log_every_n_steps: 1
+  deterministic: true
+  limit_train_batches: 4
+  limit_val_batches: 2
+  limit_test_batches: 2
+model:
+  ema_decay: null

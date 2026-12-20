@@ -95,7 +95,7 @@ def yin(
                 tau += 1
             best = tau
             break
-    dmin = float(cmnd[tau_min : tau_max + 1].min())
+    dmin = float(np.min(cmnd[tau_min : tau_max + 1]))
     if best is None:
         return None, dmin
     t = float(best)
@@ -190,7 +190,7 @@ def response_latency(
 ) -> float | None:
     """Seconds from ``t_start`` to the first frame of the first run of ``min_run`` voiced frames."""
     run = 0
-    first = None
+    first = 0.0
     for f in frames:
         if f.t < t_start:
             continue

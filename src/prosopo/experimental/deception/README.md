@@ -27,11 +27,29 @@ It is an evaluation harness that lets you test the hypothesis honestly:
 1. `features.py` runs the expression model over each video and summarises the per-frame
    expression probabilities and valence/arousal into a fixed-length vector (means, spreads,
    quantiles and frame-to-frame change).
+   A clip in which no face is ever detected yields a vector of NaNs of the right length, which
+   is imputed from the training folds.
 2. `evaluate.py` fits a regularised logistic regression with **speaker-grouped** cross-validation
-   and reports accuracy, ROC-AUC, a majority-class baseline, a 95% bootstrap interval and a
-   permutation-test p-value against chance.
+   (`GroupKFold`) and reports accuracy, ROC-AUC, a majority-class baseline, a 95% interval and a
+   permutation-test p-value against chance:
+   * **Labels**: `1` / `deceptive` / `lie` is the positive class, `0` / `truthful` / `truth` the
+     negative one; anything else (including ambiguous `true`/`false`) is an error.
+   * **Interval**: a cluster bootstrap that resamples *subjects*, not clips, because clips of
+     the same person are not independent.
+   * **Permutation test**: the whole grouped cross-validation is re-run on permuted labels. When
+     every subject has a single label (the common confound), labels are shuffled *between
+     subjects*, keeping each person's clips together; otherwise globally. (scikit-learn's
+     `permutation_test_score(groups=...)` only shuffles within groups, which is not a valid null
+     here.)
+   * Features are cached in `--out` under a hash of the checkpoint path and modification time,
+     the clip list and the sampling rate, so a changed model or clip list is never mixed up
+     with an old cache.
 
-There is deliberately no API endpoint or real-time demo for deception.
+There is no API endpoint for deception. The classroom demo in
+[`src/prosopo/demo/`](../../demo/README.md) is a real-time *educational* instrument that lets
+students run a mock "polygraph" session and see for themselves that its calls land near chance
+(with accuracy, a 95% interval, a p-value against 50% and an always-guess baseline on screen).
+It is a teaching aid about the limits of these signals, not a lie detector.
 
 ## Usage
 

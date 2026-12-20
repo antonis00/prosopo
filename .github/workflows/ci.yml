@@ -78,10 +78,8 @@ jobs:
           uv run prosopo-train model=tiny trainer=smoke data=ferplus \
             data.manifest=data/processed/synthetic/manifest.csv data.num_workers=0
 
-      # Advisory until the existing mypy errors are fixed; flip to blocking then.
-      - name: Mypy (advisory)
+      - name: Mypy
         if: matrix.python-version == '3.12'
-        continue-on-error: true
         run: uv run mypy src
 
       - name: Upload coverage report

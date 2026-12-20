@@ -25,6 +25,12 @@ def main() -> None:
     f.add_argument("--fer2013", type=Path, required=True)
     f.add_argument("--ferplus", type=Path, required=True)
     f.add_argument("--out", type=Path, required=True)
+    f.add_argument(
+        "--protocol",
+        choices=["majority", "plurality"],
+        default="majority",
+        help="FER+ label protocol (default: the official majority protocol)",
+    )
 
     r = sub.add_parser("rafdb")
     r.add_argument("--root", type=Path, required=True)
@@ -42,7 +48,7 @@ def main() -> None:
 
     args = ap.parse_args()
     if args.dataset == "ferplus":
-        prepare_ferplus(args.fer2013, args.ferplus, args.out)
+        prepare_ferplus(args.fer2013, args.ferplus, args.out, protocol=args.protocol)
     elif args.dataset == "rafdb":
         prepare_rafdb(args.root, args.out, args.val_fraction, args.seed)
     else:

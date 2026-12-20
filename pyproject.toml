@@ -33,12 +33,14 @@ dev = [
     "mypy>=1.11",
     "pre-commit>=3.8",
     "httpx>=0.27",
+    "scikit-learn>=1.5",  # metric reference values in tests; deception harness tests
 ]
 
 [project.scripts]
 prosopo-train = "prosopo.train:main"
 prosopo-eval = "prosopo.evaluate:main"
 prosopo-predict = "prosopo.predict:main"
+prosopo-demo = "prosopo.demo.app:main"
 
 [build-system]
 requires = ["hatchling"]
@@ -61,6 +63,9 @@ ignore = ["N803", "N806", "N812"]  # X, y and C are standard ML names
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 addopts = "-q"
+
+[tool.coverage.run]
+source = ["prosopo"]
 
 [tool.mypy]
 python_version = "3.11"

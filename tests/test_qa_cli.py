@@ -143,7 +143,19 @@ def test_eval_cli_outputs_json_and_files(cli, synthetic_manifest):
     p = res["eval"]
     assert p.returncode == 0, p.stderr
     printed = json.loads(p.stdout)
-    assert set(printed) == {"n", "acc", "balanced_acc", "macro_f1", "ece", "sentiment_acc", "ci95"}
+    assert set(printed) == {
+        "n",
+        "acc",
+        "balanced_acc",
+        "macro_f1",
+        "ece",
+        "sentiment_acc",
+        "ci95",
+        "tta_flip",
+        "no_tta",
+    }
+    assert printed["tta_flip"] is True  # model=tiny keeps TTA on
+    assert set(printed["no_tta"]) == {"acc", "balanced_acc", "macro_f1", "ece"}
     assert printed["n"] == 16
     saved = json.loads((tmp / "rep" / "metrics.json").read_text())
     assert saved["split"] == "val" and saved["checkpoint"] == str(ck)
@@ -207,14 +219,6 @@ def test_predict_cli_video_writes_annotated_output(cli):
     assert n == N_FRAMES
 
 
-@pytest.mark.xfail(
-    reason=(
-        "BUG: predict.py calls cv2.destroyAllWindows() unconditionally after video processing; "
-        "the declared opencv-python-headless has no GUI backend, so --video always exits 1 "
-        "with cv2.error even though the output was written"
-    ),
-    strict=True,
-)
 def test_predict_cli_video_exit_code(cli):
     p = cli[2]["predict_video"]
     assert p.returncode == 0, p.stderr[-2000:]

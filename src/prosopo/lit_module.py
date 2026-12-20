@@ -3,9 +3,11 @@
 from __future__ import annotations
 
 import math
+from typing import Any
 
 import lightning as L
 import torch
+from torchmetrics import MetricCollection
 
 from prosopo.metrics import classification_metrics
 from prosopo.models.classifier import ExpressionNet
@@ -15,7 +17,7 @@ from prosopo.models.losses import expression_loss, va_loss
 class ExpressionModule(L.LightningModule):
     def __init__(
         self,
-        backbone: str = "vit_base_patch16_clip_224.openai",
+        backbone: str = "vit_base_patch16_clip_quickgelu_224.openai",
         num_classes: int = 8,
         pretrained: bool = True,
         img_size: int | None = None,
@@ -23,6 +25,7 @@ class ExpressionModule(L.LightningModule):
         drop_path_rate: float = 0.1,
         lr: float = 3e-4,
         backbone_lr_mult: float = 0.1,
+        layer_decay: float | None = None,
         weight_decay: float = 0.05,
         warmup_epochs: float = 1.0,
         label_smoothing: float = 0.1,
@@ -35,6 +38,7 @@ class ExpressionModule(L.LightningModule):
         self.model = ExpressionNet(
             backbone, num_classes, pretrained, drop_rate, drop_path_rate, img_size
         )
+        self.class_weights: torch.Tensor
         self.register_buffer(
             "class_weights",
             torch.tensor(class_weights) if class_weights else torch.empty(0),
@@ -43,14 +47,34 @@ class ExpressionModule(L.LightningModule):
         self.val_metrics = classification_metrics(num_classes).clone(prefix="val/")
         self.test_metrics = classification_metrics(num_classes).clone(prefix="test/")
 
+    def hp(self, key: str) -> Any:
+        """Typed accessor for a saved hyperparameter (``self.hparams`` is an untyped mapping)."""
+        return self.hparams[key]
+
+    @property
+    def num_classes(self) -> int:
+        return int(self.hp("num_classes"))
+
+    @property
+    def img_size(self) -> int:
+        """Input resolution: the configured ``img_size`` or the backbone's default."""
+        size = self.hp("img_size")
+        return int(size) if size else int(self.model.data_config["input_size"][-1])
+
     def forward(self, x: torch.Tensor):
         return self.model(x)
 
     @torch.no_grad()
-    def predict_probs(self, x: torch.Tensor) -> tuple[torch.Tensor, torch.Tensor]:
+    def predict_probs(
+        self, x: torch.Tensor, tta_flip: bool | None = None
+    ) -> tuple[torch.Tensor, torch.Tensor]:
+        """Class probabilities and valence/arousal. ``tta_flip`` (default: the ``tta_flip``
+        hyperparameter) averages with the horizontally flipped input."""
+        if tta_flip is None:
+            tta_flip = bool(self.hp("tta_flip"))
         out = self.model(x)
         probs, va = out.logits.softmax(-1), out.va
-        if self.hparams.tta_flip:
+        if tta_flip:
             out_f = self.model(torch.flip(x, dims=[-1]))
             probs = (probs + out_f.logits.softmax(-1)) / 2
             va = (va + out_f.va) / 2
@@ -60,10 +84,10 @@ class ExpressionModule(L.LightningModule):
         out = self.model(batch["image"])
         cw = self.class_weights if self.class_weights.numel() else None
         l_expr = expression_loss(
-            out.logits, batch["label"], batch["soft"], self.hparams.label_smoothing, cw
+            out.logits, batch["label"], batch["soft"], float(self.hp("label_smoothing")), cw
         )
         l_va = va_loss(out.va, batch["va"])
-        loss = l_expr + self.hparams.va_weight * l_va
+        loss = l_expr + float(self.hp("va_weight")) * l_va
         self.log_dict(
             {"train/loss": loss, "train/loss_expr": l_expr, "train/loss_va": l_va},
             on_step=True,
@@ -73,7 +97,7 @@ class ExpressionModule(L.LightningModule):
         )
         return loss
 
-    def _eval_step(self, batch: dict, metrics) -> None:
+    def _eval_step(self, batch: dict, metrics: MetricCollection) -> None:
         probs, _ = self.predict_probs(batch["image"])
         metrics.update(probs, batch["label"])
 
@@ -92,13 +116,17 @@ class ExpressionModule(L.LightningModule):
         self.test_metrics.reset()
 
     def configure_optimizers(self):
-        hp = self.hparams
-        opt = torch.optim.AdamW(
-            self.model.param_groups(hp.lr, hp.backbone_lr_mult, hp.weight_decay), lr=hp.lr
+        lr = float(self.hp("lr"))
+        groups = self.model.param_groups(
+            lr,
+            float(self.hp("backbone_lr_mult")),
+            float(self.hp("weight_decay")),
+            self.hparams.get("layer_decay"),  # absent in checkpoints from older versions
         )
+        opt = torch.optim.AdamW(groups, lr=lr)
         total = max(1, int(self.trainer.estimated_stepping_batches))
         steps_per_epoch = total / max(1, self.trainer.max_epochs or 1)
-        warmup = int(hp.warmup_epochs * steps_per_epoch)
+        warmup = int(float(self.hp("warmup_epochs")) * steps_per_epoch)
 
         def schedule(step: int) -> float:
             if step < warmup:

@@ -7,7 +7,11 @@ monitor: balanced_acc
 batch_size: 64
 num_workers: 8
 balanced_sampling: true
+# Epoch length for the balanced sampler: ~287k training images per epoch would mean few, long
+# epochs between validations and checkpoints. null = training-set size.
+samples_per_epoch: 50000
 class_weighting: false
 randaugment: true
+randaugment_magnitude: 7  # RandAugment strength (0-30); torchvision default 9
 random_erasing: 0.25
 extra_train_manifests: []

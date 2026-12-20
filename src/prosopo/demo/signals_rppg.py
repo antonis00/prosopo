@@ -297,11 +297,11 @@ def skin_rois(
             cy = (eyes[1] + nose[1]) / 2 + 0.05 * iod
             left = (min(e1[0], e2[0]) - 0.05 * iod, cy, cw, ch)
             right = (max(e1[0], e2[0]) + 0.05 * iod - cw, cy, cw, ch)
-            return [tuple(round(v) for v in r) for r in (fore, left, right)]
+            return [(round(a), round(b), round(c), round(d)) for a, b, c, d in (fore, left, right)]
     fore = (x + 0.3 * w, y + 0.1 * h, 0.4 * w, 0.14 * h)
     left = (x + 0.15 * w, y + 0.5 * h, 0.18 * w, 0.15 * h)
     right = (x + 0.67 * w, y + 0.5 * h, 0.18 * w, 0.15 * h)
-    return [tuple(round(v) for v in r) for r in (fore, left, right)]
+    return [(round(a), round(b), round(c), round(d)) for a, b, c, d in (fore, left, right)]
 
 
 def roi_mean_rgb(

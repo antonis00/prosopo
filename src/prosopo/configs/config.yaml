@@ -7,7 +7,8 @@ defaults:
 seed: 42
 # Metric used for checkpoint selection and early stopping, computed on the validation split.
 monitor: val/${data.monitor}
-early_stopping_patience: 5
+# Early stopping on `monitor`; null (default) lets the cosine LR schedule run to the end.
+early_stopping_patience: null
 logger: csv  # csv | wandb
 wandb_project: facial-expression
 run_test: true  # evaluate the best checkpoint on the held-out test split after training

@@ -16,7 +16,7 @@ from sklearn.metrics import (
 )
 
 from prosopo.labels import EXPRESSIONS, expression_probs_to_sentiment
-from prosopo.metrics import full_report
+from prosopo.metrics import classification_metrics, full_report
 from prosopo.models.losses import ccc, expression_loss
 
 
@@ -147,15 +147,6 @@ def test_expression_loss_soft_targets_truncated_for_seven_classes():
     assert loss == pytest.approx(float(np.log(7)), abs=1e-6)
 
 
-@pytest.mark.xfail(
-    reason=(
-        "BUG: balanced_acc counts a class that is predicted but absent from the ground truth as "
-        "recall 0 (torchmetrics macro), so an 8-class model evaluated on 7-class data "
-        "(e.g. RAF-DB) is understated by a factor 7/8; sklearn and labels.py's docstring restrict "
-        "to classes present in the labels"
-    ),
-    strict=True,
-)
 def test_balanced_acc_ignores_classes_absent_from_ground_truth():
     probs, labels = _random(500, 8, 0, temp=3.0)
     keep = labels < 7  # 7-class ground truth, 8-class model
@@ -169,3 +160,16 @@ def test_balanced_acc_ignores_classes_absent_from_ground_truth():
         warnings.simplefilter("ignore")
         ref = balanced_accuracy_score(y, p)
     assert r["balanced_acc"] == pytest.approx(ref, abs=1e-6)
+    # Bootstrap and validation-time metrics follow the same rule.
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        ref_f1 = f1_score(y, p, average="macro", labels=sorted(set(y)))
+    assert r["macro_f1"] == pytest.approx(ref_f1, abs=1e-6)
+    lo, hi = r["ci95"]["macro_f1"]
+    assert lo <= ref_f1 + 0.05 and hi >= ref_f1 - 0.05
+    m = classification_metrics(8)
+    for chunk in torch.split(torch.arange(len(labels)), 64):  # batched, like validation
+        m.update(probs[chunk], labels[chunk])
+    out = m.compute()
+    assert float(out["balanced_acc"]) == pytest.approx(ref, abs=1e-6)
+    assert float(out["macro_f1"]) == pytest.approx(ref_f1, abs=1e-6)

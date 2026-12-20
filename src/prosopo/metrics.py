@@ -1,4 +1,11 @@
-"""Evaluation metrics and reports."""
+"""Evaluation metrics and reports.
+
+Macro-averaged metrics (``balanced_acc``, ``macro_f1``) average only over the classes that occur
+in the ground-truth labels, like :func:`sklearn.metrics.balanced_accuracy_score`. This matters
+when an 8-class model is evaluated on 7-class data (e.g. RAF-DB has no contempt): a class that
+is predicted but never true would otherwise enter the average as a 0 and understate the score
+by a factor 7/8. Per-class scores are still reported for every class, with their support.
+"""
 
 from __future__ import annotations
 
@@ -19,15 +26,65 @@ from prosopo.labels import EXPRESSIONS, expression_probs_to_sentiment
 from prosopo.models.losses import ccc
 
 
+def macro_from_confusion(cm: torch.Tensor) -> tuple[torch.Tensor, torch.Tensor]:
+    """(balanced accuracy, macro F1) from a (C, C) confusion matrix with rows = true class,
+    averaged over the classes with non-zero support. Returns NaNs if there are no labels."""
+    cm = cm.double()
+    tp = cm.diagonal()
+    support = cm.sum(1)  # true count per class
+    predicted = cm.sum(0)
+    present = support > 0
+    if not present.any():
+        nan = torch.tensor(float("nan"), dtype=torch.float64)
+        return nan, nan
+    recall = tp[present] / support[present]
+    denom = support[present] + predicted[present]  # 2TP + FP + FN
+    f1 = 2 * tp[present] / denom  # denom > 0 because support > 0
+    return recall.mean(), f1.mean()
+
+
+class _PresentClassMacro(MulticlassConfusionMatrix):
+    """Accumulates a confusion matrix; computes a macro metric over ground-truth classes."""
+
+    higher_is_better = True
+    _index = 0
+
+    def compute(self) -> torch.Tensor:
+        return macro_from_confusion(self.confmat)[self._index].float()
+
+
+class PresentClassBalancedAccuracy(_PresentClassMacro):
+    """Mean per-class recall over classes present in the targets (sklearn semantics)."""
+
+    _index = 0
+
+
+class PresentClassMacroF1(_PresentClassMacro):
+    """Mean per-class F1 over classes present in the targets."""
+
+    _index = 1
+
+
 def classification_metrics(num_classes: int) -> MetricCollection:
     return MetricCollection(
         {
             "acc": MulticlassAccuracy(num_classes, average="micro"),
             # Mean per-class recall; the headline metric on AffectNet's balanced test set.
-            "balanced_acc": MulticlassAccuracy(num_classes, average="macro"),
-            "macro_f1": MulticlassF1Score(num_classes, average="macro"),
+            "balanced_acc": PresentClassBalancedAccuracy(num_classes),
+            "macro_f1": PresentClassMacroF1(num_classes),
             "ece": MulticlassCalibrationError(num_classes, n_bins=15),
         }
+    )
+
+
+def point_metrics(probs: torch.Tensor, labels: torch.Tensor) -> dict[str, float]:
+    """acc, balanced_acc, macro_f1 and ece without bootstrap or per-class detail."""
+    return {k: float(v) for k, v in classification_metrics(probs.shape[-1])(probs, labels).items()}
+
+
+def _confusion_np(preds: np.ndarray, labels: np.ndarray, num_classes: int) -> np.ndarray:
+    return np.bincount(labels * num_classes + preds, minlength=num_classes**2).reshape(
+        num_classes, num_classes
     )
 
 
@@ -42,18 +99,17 @@ def full_report(
     """Metrics with 95% bootstrap confidence intervals, per-class scores, confusion matrix."""
     num_classes = probs.shape[-1]
     preds = probs.argmax(-1)
-    metrics = classification_metrics(num_classes)
-    point = {k: float(v) for k, v in metrics(probs, labels).items()}
+    point = point_metrics(probs, labels)
 
     rng = np.random.default_rng(seed)
     n = len(labels)
     boot: dict[str, list[float]] = {"acc": [], "macro_f1": []}
-    acc_fn = MulticlassAccuracy(num_classes, average="micro")
-    f1_fn = MulticlassF1Score(num_classes, average="macro")
+    p_np, y_np = preds.numpy().astype(np.int64), labels.numpy().astype(np.int64)
     for _ in range(n_bootstrap):
-        idx = torch.from_numpy(rng.integers(0, n, n))
-        boot["acc"].append(float(acc_fn(preds[idx], labels[idx])))
-        boot["macro_f1"].append(float(f1_fn(preds[idx], labels[idx])))
+        idx = rng.integers(0, n, n)
+        cm_b = _confusion_np(p_np[idx], y_np[idx], num_classes)
+        boot["acc"].append(float(np.trace(cm_b) / n))
+        boot["macro_f1"].append(float(macro_from_confusion(torch.from_numpy(cm_b))[1]))
     ci = {k: [float(np.percentile(v, 2.5)), float(np.percentile(v, 97.5))] for k, v in boot.items()}
 
     per_class_f1 = MulticlassF1Score(num_classes, average=None)(preds, labels)

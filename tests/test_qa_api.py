@@ -74,13 +74,6 @@ def test_non_image_400(client, payload):
     assert r.json()["detail"] == "Could not decode image"
 
 
-@pytest.mark.xfail(
-    reason=(
-        "BUG: an empty upload makes cv2.imdecode raise cv2.error (empty buffer assertion) "
-        "instead of returning None, so the API answers 500 instead of 400"
-    ),
-    strict=True,
-)
 def test_empty_file_400(client):
     assert _post(client, b"").status_code == 400
 
@@ -176,3 +169,128 @@ def test_lifespan_loads_checkpoint_from_env(trained, monkeypatch, tmp_path):
     finally:
         api._state.clear()
         api._state.update(saved)
+
+
+# --- upload hardening ---------------------------------------------------------------------
+
+
+def test_predict_is_sync_endpoint_with_lock():
+    import inspect
+
+    route = next(r for r in api.app.routes if getattr(r, "path", None) == "/predict")
+    assert not inspect.iscoroutinefunction(route.endpoint)  # runs in the threadpool
+    assert hasattr(api._lock, "acquire")
+
+
+def test_responses_are_not_cacheable(client):
+    assert client.get("/health").headers["cache-control"] == "no-store"
+    r = _post(client, b"junk")
+    assert r.status_code == 400
+    assert r.headers["cache-control"] == "no-store"
+
+
+def test_declared_oversized_body_rejected_before_parsing(client, monkeypatch):
+    from starlette.formparsers import MultiPartParser
+
+    def boom(*a, **k):
+        raise AssertionError("body was parsed")
+
+    monkeypatch.setattr(MultiPartParser, "parse", boom)
+    body = b"x" * (api.MAX_BODY + 1)
+    r = client.post(
+        "/predict",
+        content=body,
+        headers={"content-type": "multipart/form-data; boundary=abc"},
+    )
+    assert r.status_code == 413
+    assert r.headers["cache-control"] == "no-store"
+
+
+def test_chunked_oversized_body_is_cut_off(client):
+    # A generator body is sent with Transfer-Encoding: chunked, i.e. without Content-Length,
+    # so only the streaming cap can stop it.
+    chunk = b"x" * (1024 * 1024)
+
+    def gen():
+        for _ in range(api.MAX_BODY // len(chunk) + 50):
+            yield chunk
+
+    r = client.post(
+        "/predict", content=gen(), headers={"content-type": "multipart/form-data; boundary=abc"}
+    )
+    assert r.status_code == 413
+    assert "too large" in r.json()["detail"]
+
+
+def test_malformed_content_length_413():
+    from prosopo.serve.uploads import BodySizeLimit
+
+    sent = []
+
+    async def app(scope, receive, send):
+        raise AssertionError("app must not run")
+
+    async def send(m):
+        sent.append(m)
+
+    async def receive():
+        return {"type": "http.request", "body": b""}
+
+    import asyncio
+
+    mw = BodySizeLimit(app, 100)
+    scope = {"type": "http", "method": "POST", "headers": [(b"content-length", b"12x")]}
+    asyncio.run(mw(scope, receive, send))
+    assert sent[0]["status"] == 413
+
+
+def test_uploads_stay_in_memory():
+    from starlette.formparsers import MultiPartParser
+
+    assert MultiPartParser.spool_max_size >= api.MAX_BODY
+
+
+def test_decompression_bomb_rejected_without_decoding(client, monkeypatch):
+    # A tiny PNG that declares a huge canvas: rejected from the header, never decoded.
+    import struct
+    import zlib
+
+    big = _png(np.zeros((1, 1, 3), np.uint8))
+    w = h = 20_000  # 400 MP > MAX_PIXELS
+    ihdr = struct.pack(">IIBBBBB", w, h, 8, 2, 0, 0, 0)
+    chunk = b"IHDR" + ihdr
+    bomb = (
+        big[:8]
+        + struct.pack(">I", len(ihdr))
+        + chunk
+        + struct.pack(">I", zlib.crc32(chunk))
+        + big[33:]
+    )
+
+    def no_decode(*a, **k):
+        raise AssertionError("decoded")
+
+    import prosopo.serve.uploads as uploads
+
+    monkeypatch.setattr(uploads.cv2, "imdecode", no_decode)
+    r = _post(client, bomb)
+    assert r.status_code == 413
+    assert "pixels" in r.json()["detail"]
+
+
+def test_large_image_is_downscaled_and_boxes_mapped_back(client, predictor, monkeypatch):
+    from prosopo.data.face import Face
+
+    seen = {}
+
+    def detect(img):
+        seen["shape"] = img.shape
+        return [Face((100, 50, 200, 200), 0.9)]
+
+    monkeypatch.setattr(predictor.detector, "detect", detect)
+    img = np.full((1500, api.MAX_SIDE * 2, 3), 128, np.uint8)
+    r = _post(client, _png(img))
+    assert r.status_code == 200
+    assert max(seen["shape"][:2]) == api.MAX_SIDE
+    (face,) = r.json()["faces"]
+    assert face["box"] == [200, 100, 400, 400]  # scale 0.5 undone

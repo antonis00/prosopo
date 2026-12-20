@@ -5,7 +5,9 @@ monitor: acc
 batch_size: 64
 num_workers: 8
 balanced_sampling: false
+samples_per_epoch: null  # only used with balanced_sampling
 class_weighting: false
 randaugment: true
+randaugment_magnitude: 7  # RandAugment strength (0-30); torchvision default 9
 random_erasing: 0.25
 extra_train_manifests: []

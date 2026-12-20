@@ -35,8 +35,10 @@ and research-only, and no consequential decision about an individual is made fro
 
 - **Lie or truthfulness detection.** There is no validated facial signature of deception; see
   the harness README. The deception module is an off-by-default research harness with
-  speaker-grouped cross-validation and a permutation test. It has no API endpoint and no demo,
-  and none will be added.
+  speaker-grouped cross-validation and a permutation test. The classroom demo in
+  `src/prosopo/demo/` is a teaching tool whose purpose is to show, live, that a "deception index"
+  built from facial, pulse and voice signals lands near chance. It must never be presented or used
+  as a working lie detector, and the production API has no deception endpoint.
 - **Inferring felt emotion, personality, intent, mental health or trustworthiness.** Facial
   movements are not reliable read-outs of internal emotional states
   ([Barrett et al., 2019, *Psychological Science in the Public Interest*](https://www.psychologicalscience.org/publications/emotional-expressions-reconsidered-challenges-to-inferring-emotion-from-human-facial-movements.html)).
@@ -142,8 +144,9 @@ mean ± std):
 | AffectNet-8 | ≥ 62.5% | ≥ 64.0% |
 | FER+ | ≥ 90.0% | ≥ 91.5% |
 
-Protocol caveats we must state next to any number: FER+ uses the plurality label of the 8
-emotions after dropping `unknown`/`NF` majorities (papers differ here); RAF-DB has no official
+Protocol caveats we must state next to any number: FER+ uses the official "majority" protocol
+of microsoft/FERPlus (single votes removed, images kept only if one emotion has > 50% of the
+remaining votes; `--protocol plurality` is available, and papers differ here); RAF-DB has no official
 validation split, so ours is a stratified 10% of training; AffectNet-8 includes `contempt`.
 
 ### 6.2 Other quality targets

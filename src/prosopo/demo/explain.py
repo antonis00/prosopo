@@ -42,10 +42,10 @@ def normalise(m: np.ndarray, blur_frac: float = 0.0, pct: float = 99.0) -> np.nd
     if blur_frac > 0:
         s = blur_frac * max(m.shape)
         m = cv2.GaussianBlur(m, (0, 0), sigmaX=s, sigmaY=s)
-    m = m - m.min()
+    m = m - float(np.min(m))
     hi = float(np.percentile(m, pct))
     if hi <= 1e-12:
-        hi = float(m.max())
+        hi = float(np.max(m))
     return np.clip(m / hi, 0, 1) if hi > 1e-12 else np.zeros_like(m)
 
 

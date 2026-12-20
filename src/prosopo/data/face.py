@@ -10,6 +10,7 @@ mouth corners) so train-time and test-time faces share the same geometry.
 
 from __future__ import annotations
 
+import hashlib
 import logging
 import os
 import urllib.request
@@ -21,10 +22,17 @@ import numpy as np
 
 log = logging.getLogger(__name__)
 
+# Pinned to an opencv_zoo commit so the file behind the URL cannot change. The SHA-256 and size
+# are the Git LFS pointer's ``oid sha256`` / ``size`` for this file at that commit (LFS oids are
+# the SHA-256 of the file content), read from the repository's history.
+YUNET_COMMIT = "f12e12798e8314f7c074a6656816c048dcc95b7a"
 YUNET_URL = (
-    "https://github.com/opencv/opencv_zoo/raw/main/models/face_detection_yunet/"
+    f"https://github.com/opencv/opencv_zoo/raw/{YUNET_COMMIT}/models/face_detection_yunet/"
     "face_detection_yunet_2023mar.onnx"
 )
+YUNET_SHA256: str | None = "8f2383e4dd3cfbb4553ea8718107fc0423210dc964f9f4280604804ed2552fa4"
+YUNET_SIZE = 232_589
+DOWNLOAD_TIMEOUT_S = 10.0
 CACHE_DIR = Path(os.environ.get("PROSOPO_CACHE", Path.home() / ".cache" / "prosopo"))
 
 # 5-point template (right eye, left eye, nose, right mouth, left mouth) for a 112x112 crop.
@@ -68,7 +76,8 @@ class FaceDetector:
                     raise
                 log.warning("YuNet unavailable (%s); falling back to Haar cascade", e)
         if self._yunet is None:
-            cascade = Path(cv2.data.haarcascades) / "haarcascade_frontalface_default.xml"
+            # cv2.data.haarcascades is <cv2 package>/data/ (cv2.data is missing from the stubs)
+            cascade = Path(cv2.__file__).parent / "data" / "haarcascade_frontalface_default.xml"
             self._haar = cv2.CascadeClassifier(str(cascade))
 
     @property
@@ -85,9 +94,10 @@ class FaceDetector:
                 x, y, bw, bh = (round(v) for v in d[:4])
                 faces.append(Face((x, y, bw, bh), float(d[14]), d[4:14].reshape(5, 2).copy()))
             return sorted(faces, key=lambda f: -f.box[2] * f.box[3])
+        assert self._haar is not None
         gray = cv2.cvtColor(image, cv2.COLOR_BGR2GRAY)
         boxes = self._haar.detectMultiScale(gray, scaleFactor=1.1, minNeighbors=5, minSize=(40, 40))
-        faces = [Face(tuple(int(v) for v in b), 1.0) for b in boxes]  # type: ignore[misc]
+        faces = [Face((int(b[0]), int(b[1]), int(b[2]), int(b[3])), 1.0) for b in boxes]
         return sorted(faces, key=lambda f: -f.box[2] * f.box[3])
 
 
@@ -124,12 +134,49 @@ def square_crop(
     return cv2.resize(image[y0:y1, x0:x1], (size, size), interpolation=cv2.INTER_AREA)
 
 
+def _sha256(path: Path) -> str:
+    h = hashlib.sha256()
+    with path.open("rb") as f:
+        for block in iter(lambda: f.read(1 << 20), b""):
+            h.update(block)
+    return h.hexdigest()
+
+
 def _ensure_yunet() -> Path:
+    """Path to the cached YuNet model, downloading it on first use (10 s socket timeout) and
+    checking its SHA-256. A cached file with the wrong hash is not used (the caller falls back
+    to Haar); delete it to re-download. If ``YUNET_SHA256`` is ``None`` the check is skipped."""
     path = CACHE_DIR / "face_detection_yunet_2023mar.onnx"
-    if not path.exists():
-        path.parent.mkdir(parents=True, exist_ok=True)
-        log.info("Downloading YuNet face detector to %s", path)
-        tmp = path.with_suffix(".part")
-        urllib.request.urlretrieve(YUNET_URL, tmp)
-        tmp.rename(path)
+    if path.exists():
+        if YUNET_SHA256 is not None and _sha256(path) != YUNET_SHA256:
+            raise RuntimeError(
+                f"{path} does not match the expected SHA-256; delete it to download it again"
+            )
+        return path
+    path.parent.mkdir(parents=True, exist_ok=True)
+    log.info("Downloading YuNet face detector to %s", path)
+    tmp = path.with_suffix(".part")
+    try:
+        with (
+            urllib.request.urlopen(YUNET_URL, timeout=DOWNLOAD_TIMEOUT_S) as r,
+            tmp.open("wb") as f,
+        ):
+            n = 0
+            while block := r.read(1 << 16):
+                n += len(block)
+                if n > 10 * YUNET_SIZE:
+                    raise RuntimeError("YuNet download is far larger than expected")
+                f.write(block)
+        if YUNET_SHA256 is not None:
+            digest = _sha256(tmp)
+            if digest != YUNET_SHA256:
+                raise RuntimeError(
+                    f"YuNet download has SHA-256 {digest}, expected {YUNET_SHA256} "
+                    f"(from {YUNET_URL})"
+                )
+        else:
+            log.warning("No known SHA-256 for YuNet; skipping integrity check")
+        tmp.replace(path)
+    finally:
+        tmp.unlink(missing_ok=True)
     return path

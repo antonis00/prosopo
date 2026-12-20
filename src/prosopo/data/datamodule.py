@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 from pathlib import Path
+from typing import cast
 
 import lightning as L
 import torch
@@ -28,7 +29,11 @@ class FERDataModule(L.LightningDataModule):
         mean: Sequence[float] = IMAGENET_MEAN,
         std: Sequence[float] = IMAGENET_STD,
         extra_train_manifests: Sequence[str] = (),
+        randaugment_magnitude: int = 7,
+        samples_per_epoch: int | None = None,
     ) -> None:
+        """``samples_per_epoch`` sets the epoch length of the class-balanced sampler (default:
+        the training-set size); it has no effect without ``balanced_sampling``."""
         super().__init__()
         self.manifest = Path(manifest)
         self.extra = [Path(m) for m in extra_train_manifests]
@@ -36,7 +41,10 @@ class FERDataModule(L.LightningDataModule):
         self.batch_size = batch_size
         self.num_workers = num_workers
         self.balanced_sampling = balanced_sampling
-        self.train_tf = build_transforms(True, image_size, mean, std, randaugment, random_erasing)
+        self.samples_per_epoch = samples_per_epoch
+        self.train_tf = build_transforms(
+            True, image_size, mean, std, randaugment, random_erasing, randaugment_magnitude
+        )
         self.eval_tf = build_transforms(False, image_size, mean, std)
 
     def setup(self, stage: str | None = None) -> None:
@@ -60,7 +68,11 @@ class FERDataModule(L.LightningDataModule):
         if self.balanced_sampling:
             counts = self.class_counts().clamp(min=1).float()
             weights = (1.0 / counts)[self._train_labels]
-            sampler = WeightedRandomSampler(weights, num_samples=len(weights), replacement=True)
+            n = int(self.samples_per_epoch or len(weights))
+            # A tensor is accepted at runtime; the stub only declares Sequence[float].
+            sampler = WeightedRandomSampler(
+                cast(Sequence[float], weights), num_samples=n, replacement=True
+            )
         return DataLoader(
             self.train_set,
             batch_size=self.batch_size,

@@ -15,16 +15,20 @@ every TBD in section 8 is filled in. Product context, API semantics and release 
   anger, contempt`. 7-class checkpoints (RAF-DB, AffectNet-7) omit `contempt`.
 - **Architecture:** a timm backbone with a LayerNorm on the pooled embedding, a linear
   expression head and a 2-layer MLP valence/arousal head with tanh output in [-1, 1].
-  - Default: CLIP ViT-B/16 (`vit_base_patch16_clip_224.openai`), 224×224 input.
+  - Default: OpenAI CLIP ViT-B/16 with its native QuickGELU activation
+    (`vit_base_patch16_clip_quickgelu_224.openai`), 224×224 input.
   - Alternatives: DINOv2 ViT-B/14 (`vit_base_patch14_dinov2.lvd142m`), ConvNeXt-B
     (`convnext_base.fb_in22k_ft_in1k`). A random-init ResNet-10t (`tiny`) exists for tests only.
-- **Training:** AdamW, backbone learning rate × 0.05 (ViTs) or × 0.1 (ConvNeXt), weight decay
-  0.05 (none on norms/biases), 1-epoch linear warm-up then cosine decay, bf16 mixed precision,
+- **Training:** AdamW; ViTs use layer-wise learning-rate decay 0.7 (heads at the base LR, each
+  backbone layer below ×0.7), ConvNeXt a flat backbone LR × 0.1; weight decay 0.05 (none on
+  norms, biases, position embeddings and class token), 1-epoch linear warm-up then cosine decay
+  over all epochs, EMA of the weights (decay 0.9998 with warm-up), bf16 mixed precision,
   gradient clipping 1.0. Loss = cross-entropy with label smoothing 0.1 (or FER+ soft vote
   distributions where present) + 0.5 × [(1 − CCC) + MSE] on samples with valence/arousal labels.
-  RandAugment and random erasing (p = 0.25). AffectNet uses class-balanced sampling.
-  Checkpoint selection and early stopping (patience 5) on our validation split: accuracy for
-  RAF-DB/FER+, balanced accuracy for AffectNet.
+  RandAugment (2 ops, magnitude 7) and random erasing (p = 0.25). AffectNet uses class-balanced
+  sampling with 50,000 samples per epoch. Checkpoint selection (on the EMA weights; no early
+  stopping by default) on our validation split: accuracy for RAF-DB/FER+, balanced accuracy for
+  AffectNet. Balanced accuracy and macro F1 average over the classes present in the labels.
 - **Inference:** YuNet face detection (OpenCV Zoo; Haar cascade fallback), 5-point similarity
   alignment with 25% margin, softmax probabilities averaged with a horizontally flipped copy.
 - **Licence:** code licence TBD by the owner. **Weights trained on AffectNet, RAF-DB or FER+
@@ -96,7 +100,7 @@ every TBD in section 8 is filled in. Product context, API semantics and release 
 | RAF-DB (basic) | Official test | 3,068 | 7 classes; no official val, so val = stratified 10% of train |
 | AffectNet-7 | Official validation set (de-facto test in the literature) | 3,500 (500/class) | Balanced; val = 5% of train |
 | AffectNet-8 | Official validation set | 4,000 (500/class) | Includes contempt |
-| FER+ | FER2013 PrivateTest with FER+ labels | ≈3.1k after cleaning | Plurality of 8 emotions; images whose majority vote is `unknown` or not-a-face are dropped; val = PublicTest |
+| FER+ | FER2013 PrivateTest with FER+ labels | ≈3.1k after cleaning | FER+ "majority" protocol (microsoft/FERPlus): single votes removed as outliers, kept only if the top emotion has > 50% of the remaining votes (else, or if `unknown`/not-a-face wins, dropped); soft labels from the remaining votes; val = PublicTest |
 
 Cross-dataset evaluation (AffectNet-7 ↔ RAF-DB) and demographic slices (RAF-DB) are planned.
 Preprocessing at test time matches training: alignment, resize to 224, backbone normalisation,

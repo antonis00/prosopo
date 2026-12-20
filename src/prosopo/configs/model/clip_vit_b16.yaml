@@ -1,13 +1,24 @@
 name: clip_vit_b16
-backbone: vit_base_patch16_clip_224.openai
+# OpenAI CLIP ViT-B/16 image tower. OpenAI trained CLIP with QuickGELU activations; timm's
+# `vit_base_patch16_clip_224.openai` loads the same weights into a model with standard GELU,
+# which silently changes every MLP. The `_quickgelu_` variant matches the original.
+backbone: vit_base_patch16_clip_quickgelu_224.openai
 pretrained: true
 img_size: 224
 drop_rate: 0.1
 drop_path_rate: 0.1
-lr: 5.0e-4
-backbone_lr_mult: 0.05
+# Heads get `lr`; backbone layers get lr * layer_decay^(distance from the top), from 0.7x for
+# the last block down to ~0.01x for the patch embedding (BEiT/MAE-style fine-tuning).
+# Not tuned per dataset: a small LR sweep is worthwhile. layer_decay: null -> flat
+# lr * backbone_lr_mult for the whole backbone.
+lr: 1.0e-4
+layer_decay: 0.7
+backbone_lr_mult: 0.05  # only used when layer_decay is null
 weight_decay: 0.05
 warmup_epochs: 1.0
 label_smoothing: 0.1
 va_weight: 0.5
 tta_flip: true
+# EMA of the weights (with decay warm-up); validation, checkpoint selection and best.ckpt use
+# the EMA weights. null disables it.
+ema_decay: 0.9998

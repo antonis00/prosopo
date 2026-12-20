@@ -17,7 +17,7 @@ from torch.utils.data import DataLoader
 from prosopo.data.dataset import ManifestDataset
 from prosopo.data.transforms import build_transforms
 from prosopo.lit_module import ExpressionModule
-from prosopo.metrics import full_report, save_report
+from prosopo.metrics import full_report, point_metrics, save_report
 
 log = logging.getLogger(__name__)
 
@@ -30,12 +30,17 @@ def load_module(ckpt: str | Path, device: str | torch.device = "cpu") -> Express
 
 @torch.no_grad()
 def predict_dataset(
-    module: ExpressionModule, ds: ManifestDataset, batch_size: int = 128, num_workers: int = 4
+    module: ExpressionModule,
+    ds: ManifestDataset,
+    batch_size: int = 128,
+    num_workers: int = 4,
+    tta_flip: bool | None = None,
 ) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor, torch.Tensor]:
+    """(probs, va_pred, labels, va_true). ``tta_flip=None`` uses the module's setting."""
     loader = DataLoader(ds, batch_size=batch_size, shuffle=False, num_workers=num_workers)
     probs, vas, labels, va_true = [], [], [], []
     for batch in loader:
-        p, va = module.predict_probs(batch["image"].to(module.device))
+        p, va = module.predict_probs(batch["image"].to(module.device), tta_flip=tta_flip)
         probs.append(p.float().cpu())
         vas.append(va.float().cpu())
         labels.append(batch["label"])
@@ -52,16 +57,31 @@ def evaluate_checkpoint(
     num_workers: int = 4,
     device: str | None = None,
 ) -> dict:
+    """Full report (see :func:`prosopo.metrics.full_report`) with the checkpoint's test-time
+    augmentation setting, plus ``no_tta``: point metrics of a single pass without the flip, so
+    the gain from TTA is visible (identical to the main metrics if TTA is off)."""
     device = device or ("cuda" if torch.cuda.is_available() else "cpu")
     module = load_module(ckpt, device)
     dc = module.model.data_config
-    tf = build_transforms(
-        False, module.hparams.img_size or dc["input_size"][-1], dc["mean"], dc["std"]
-    )
-    ds = ManifestDataset(manifest, split, tf, module.hparams.num_classes)
-    probs, va, labels, va_true = predict_dataset(module, ds, batch_size, num_workers)
+    tf = build_transforms(False, module.img_size, dc["mean"], dc["std"])
+    ds = ManifestDataset(manifest, split, tf, module.num_classes)
+    tta = bool(module.hp("tta_flip"))
+    probs, va, labels, va_true = predict_dataset(module, ds, batch_size, num_workers, tta)
     report = full_report(probs, labels, va, va_true)
-    report.update({"checkpoint": str(ckpt), "manifest": str(manifest), "split": split})
+    if tta:
+        probs_1, *_ = predict_dataset(module, ds, batch_size, num_workers, tta_flip=False)
+        no_tta = point_metrics(probs_1, labels)
+    else:
+        no_tta = point_metrics(probs, labels)
+    report.update(
+        {
+            "tta_flip": tta,
+            "no_tta": no_tta,
+            "checkpoint": str(ckpt),
+            "manifest": str(manifest),
+            "split": split,
+        }
+    )
     if out_dir is not None:
         save_report(report, Path(out_dir), title=f"{Path(manifest).parent.name} / {split}")
     return report
@@ -88,6 +108,7 @@ def main() -> None:
         args.device,
     )
     keys = ["n", "acc", "balanced_acc", "macro_f1", "ece", "sentiment_acc", "ci95"]
+    keys += ["tta_flip", "no_tta"]
     print(json.dumps({k: report[k] for k in keys if k in report}, indent=2))
 
 

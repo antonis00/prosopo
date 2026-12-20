@@ -56,9 +56,10 @@ class Series:
     landmarks: np.ndarray  # (N, 5, 2)
     pupil: np.ndarray  # (N,)
     classes: tuple[str, ...] = ()
-    hr: np.ndarray | None = None  # (N,) latest usable rPPG pulse rate, bpm
-    f0: np.ndarray | None = None  # (N,) voice F0 in Hz around this frame (NaN: unvoiced)
-    pause: np.ndarray | None = None  # (N,) 1 inside a pause >= 250 ms, 0 otherwise
+    # Optional channels; None (or empty) is replaced by all-NaN arrays in __post_init__.
+    hr: np.ndarray = None  # type: ignore[assignment]  # (N,) rPPG pulse rate, bpm
+    f0: np.ndarray = None  # type: ignore[assignment]  # (N,) voice F0 in Hz (NaN: unvoiced)
+    pause: np.ndarray = None  # type: ignore[assignment]  # (N,) 1 inside a pause >= 250 ms
 
     def __post_init__(self) -> None:
         n = len(self.t)
@@ -166,7 +167,7 @@ def head_motion(
     boxes = np.asarray(boxes, dtype=np.float64)
     out = np.full(len(t), np.nan)
     ok = _valid_steps(t, max_gap)
-    for i in np.flatnonzero(ok):
+    for i in np.flatnonzero(ok).tolist():
         b0, b1 = boxes[i - 1], boxes[i]
         if not (np.isfinite(b0).all() and np.isfinite(b1).all()):
             continue
@@ -479,9 +480,9 @@ def score_span(
     usable = [r for r in rows if any(math.isfinite(v) for v in r[1].values())]
 
     def mean_of(idx: int) -> dict[str, float | None]:
-        out = {}
+        out: dict[str, float | None] = {}
         for k in ALL_FEATURES:
-            vals = [r[idx][k] for r in usable if math.isfinite(r[idx][k])]
+            vals = [v for r in usable if math.isfinite(v := r[idx][k])]  # type: ignore[index]
             out[k] = float(np.mean(vals)) if vals else None
         return out
 

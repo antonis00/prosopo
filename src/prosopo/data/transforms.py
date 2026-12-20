@@ -18,7 +18,11 @@ def build_transforms(
     std: Sequence[float] = IMAGENET_STD,
     randaugment: bool = True,
     random_erasing: float = 0.25,
+    randaugment_magnitude: int = 7,
 ) -> v2.Compose:
+    """Train: random resized crop, flip, small rotation, RandAugment (2 ops at
+    ``randaugment_magnitude`` out of 30 bins; torchvision's default is 9) or colour jitter,
+    random grayscale, random erasing. Eval: resize only."""
     ops: list[torch.nn.Module] = [v2.ToImage()]
     if train:
         ops += [
@@ -27,7 +31,7 @@ def build_transforms(
             v2.RandomApply([v2.RandomRotation(10)], p=0.3),
         ]
         if randaugment:
-            ops.append(v2.RandAugment(num_ops=2, magnitude=9))
+            ops.append(v2.RandAugment(num_ops=2, magnitude=randaugment_magnitude))
         else:
             ops.append(v2.ColorJitter(0.3, 0.3, 0.3))
         ops.append(v2.RandomGrayscale(p=0.1))
