@@ -195,7 +195,7 @@ Notes:
 
 ## 5. Prepare manifests (once per volume)
 
-Run on the pod, because RAF-DB manifests store absolute image paths:
+Run on the pod (RAF-DB and uncropped AffectNet manifests reference the raw images by relative path, so keep `raw/` and `data/processed/` side by side as below):
 
 ```bash
 bash /workspace/prosopo/scripts/runpod/prepare_data.sh            # every dataset found in /workspace/raw

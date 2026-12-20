@@ -68,6 +68,16 @@ just displayed:
   Reset). While it is on, the pill reads **LOCAL · EXPORT ENABLED**. Exports are generated
   in the browser and contain numbers only.
 
+## Who may be the subject
+
+Use this demo only with **adult volunteers who have given informed consent**, or with the
+instructor as the subject. Do not use it on minors, and never make taking part a condition of
+anything (grades, attendance). The UI will not start the sensors until the operator confirms
+the subject is a consenting adult volunteer. In the EU, the AI Act (Article 5(1)(f)) prohibits
+emotion-recognition systems in education institutions, except for medical or safety reasons;
+check with your institution before running it in an EU classroom. This demo is not a lie
+detector and must not be used to judge anyone.
+
 ## Classroom script (about 20 minutes)
 
 1. **Set up.** Subject faces the camera, even lighting, no screen glare. Explain that the
@@ -84,7 +94,7 @@ just displayed:
      triggered by your own voice: the microphone cannot tell voices apart.
    * **End answer (E)** closes the window; the instrument shows its index and call.
    * Only then the operator records the truth: **Truth (T)** or **Lie (L)**.
-4. **Do 20+ rounds** (several students). Watch the scoreboard: accuracy, 95% interval,
+4. **Do 20+ rounds** (several consenting adult volunteers, or the instructor). Watch the scoreboard: accuracy, 95% interval,
    p-value against 50%, and the "always-guess" baseline.
 5. **Discuss.** Why does the index rise when someone laughs, thinks hard, or is embarrassed
    while telling the truth? What would a false "LIE" call cost in a job interview or at a
@@ -110,7 +120,7 @@ a third of the time on a coin flip. If you get a striking result, look for confo
 | Micro-expressions | Rises of a non-neutral class at least 0.25 above its rolling 1 s median, starting on a rising edge and ending when the rise falls below 0.125 (hysteresis); kept if 40-500 ms long and at least 2 frames. Reported with type and duration. | At 15-30 fps many genuine micro-expressions (which can last ~1/25 s) fall between frames; research uses 100+ fps cameras and trained coders. Classifier noise produces false events. The UI shows the measured FPS and the shortest event it can resolve. |
 | Head motion | Mean displacement of the 5 landmarks (or the face-box centre without landmarks) between frames, divided by face size `sqrt(w*h)` and `dt`. | Includes detector jitter, posture changes and gestures. |
 | Pupil size | Pluggable provider. Webcam: pupil-to-iris radius ratio (see below), always labelled LOW CONFIDENCE. Eye tracker: diameter in mm. | Pupil size is driven mainly by lighting, screen brightness and gaze distance. Keep lighting constant. |
-| Heart rate (rPPG) | Pulse rate from skin-colour changes in forehead and cheek regions, POS method (below). Pulse waveform trace, BPM, quality badge and SNR. | Motion, talking, lighting changes, low frame rate, timing jitter and JPEG compression degrade it; no estimate below 7.5 fps, borderline below 15 fps. Not a medical measurement. |
+| Heart rate (rPPG) | Pulse rate from skin-colour changes in forehead and cheek regions, POS method by default, CHROM optional (below). Pulse waveform trace, BPM, quality badge and SNR. | Motion, talking, lighting changes, low frame rate, timing jitter and JPEG compression degrade it; no estimate below 7.5 fps, borderline below 15 fps. Not a medical measurement. |
 | Voice pitch (F0) | YIN on 40 ms frames every 20 ms, 60-400 Hz, in the browser. Trace on a log-frequency axis. | Hears everyone in the room. Pitch rises with loudness, questions, emphasis and nerves alike. |
 | Pauses | Quiet (level < adaptive noise floor + 9 dB, or < -60 dBFS) for at least 250 ms. Hatched bands on the pitch trace; count, longest and % of the last 30 s. | Room noise, a distant speaker or the operator talking changes it. Thinking pauses are normal. |
 | Response latency | Question marker to the first run of 3 voiced frames (60 ms of voicing). Shown per round and as a bracket on the pitch trace. | Depends on when the operator presses S and on who speaks first. Short answers ("yes") are fast whether true or not. |

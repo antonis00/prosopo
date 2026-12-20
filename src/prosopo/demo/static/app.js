@@ -151,6 +151,11 @@ const grab = document.createElement("canvas");
 
 async function startSensors() {
   if (sensors.on) return;
+  if (!$("in-subject-consent").checked) {
+    $("cam-msg").textContent =
+      "Confirm first that the subject is an adult volunteer who has agreed to be analysed.";
+    return;
+  }
   if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
     $("cam-msg").textContent = "Camera API unavailable. Open this page via http://127.0.0.1 or localhost.";
     return;

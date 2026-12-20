@@ -8,7 +8,7 @@ from them (negative / neutral / positive) and continuous valence and arousal. A 
 backbone (OpenAI CLIP ViT-B/16 by default; DINOv2 ViT-B/14 and ConvNeXt-B are alternatives) is
 fine-tuned on AffectNet, RAF-DB or FER+, with a training and evaluation pipeline built for
 honest numbers: a validation split carved from training data, a test split used once, bootstrap
-confidence intervals, and metrics that match scikit-learn.
+confidence intervals, and metrics defined to match scikit-learn (see Evaluation).
 
 ## What it is, and what it is not
 
@@ -121,8 +121,11 @@ This writes `metrics.json` and `confusion_matrix.png`: accuracy, balanced accura
 per-class recall), macro F1, ECE, sentiment accuracy, per-class F1/recall/support, 95% bootstrap
 intervals, valence/arousal CCC and RMSE where labels exist, and the same point metrics without
 flip test-time augmentation (`no_tta`) next to the default TTA numbers. Balanced accuracy and
-macro F1 average over the classes present in the ground truth (as scikit-learn does), so an
-8-class model evaluated on 7-class data is not penalised for the missing class.
+macro F1 average over the classes present in the ground truth, so an 8-class model evaluated
+on 7-class data is not penalised for the missing class. Balanced accuracy matches
+`sklearn.metrics.balanced_accuracy_score`; macro F1 matches `sklearn.metrics.f1_score(average="macro",
+labels=<classes in y_true>)`. scikit-learn's default macro F1 also averages over classes that
+are only predicted, which gives lower numbers when the model predicts a class the test set lacks.
 
 ## Inference
 

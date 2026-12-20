@@ -4,7 +4,9 @@ Macro-averaged metrics (``balanced_acc``, ``macro_f1``) average only over the cl
 in the ground-truth labels, like :func:`sklearn.metrics.balanced_accuracy_score`. This matters
 when an 8-class model is evaluated on 7-class data (e.g. RAF-DB has no contempt): a class that
 is predicted but never true would otherwise enter the average as a 0 and understate the score
-by a factor 7/8. Per-class scores are still reported for every class, with their support.
+by a factor 7/8. For macro F1 this equals ``sklearn.metrics.f1_score(average="macro",
+labels=<classes present in y_true>)``; sklearn's default also includes classes that are only
+predicted. Per-class scores are still reported for every class, with their support.
 """
 
 from __future__ import annotations

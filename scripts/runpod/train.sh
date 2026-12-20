@@ -96,8 +96,8 @@ fi
 [[ -f "$manifest" ]] || die "manifest not found: $manifest
 Prepare it on the pod with: bash $here/prepare_data.sh $data_dir"
 
-# The RAF-DB and uncropped AffectNet manifests store absolute image paths; make sure they
-# point at this volume (a manifest built on another machine will not).
+# RAF-DB and uncropped AffectNet manifests point at the raw images by relative path; make sure
+# those images exist on this volume with the same layout.
 prosopo_run python - "$manifest" <<'PY' || die "images listed in $manifest are missing"
 import sys
 from pathlib import Path

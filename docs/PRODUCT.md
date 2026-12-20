@@ -64,6 +64,14 @@ The following are prohibited and must be listed in any LICENSE/terms shipped wit
 4. Covert analysis: surveillance of people who have not been told and have not agreed,
    including CCTV, retail footfall and public-space monitoring.
 5. Inferring protected attributes (race, gender, age, health, sexual orientation, politics).
+
+**Classroom demo scope.** The demo in `src/prosopo/demo/` is an educational exception to item 1
+in one narrow sense: it exists to show, live, that a polygraph-style index performs near chance.
+It may be run only with consenting adult volunteers or the instructor as the subject, never on
+minors, never as a condition of anything, and never to judge anyone. Item 2 still applies: in an
+EU education institution, check with the institution before running it, because the AI Act
+prohibition on emotion recognition there has only medical and safety exceptions. The UI blocks
+the sensors until the operator confirms the subject is a consenting adult volunteer.
 6. Analysing children outside an ethics-approved research protocol with guardian consent.
 7. Ranking, scoring or profiling individuals over time.
 

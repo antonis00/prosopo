@@ -14,6 +14,7 @@ carved from the training split with a fixed seed and stratified by class.
 from __future__ import annotations
 
 import logging
+import os
 from pathlib import Path
 
 import cv2
@@ -136,7 +137,7 @@ def prepare_rafdb(root: Path, out_dir: Path, val_fraction: float = 0.1, seed: in
         img = root / "Image" / "aligned" / f"{stem}_aligned.jpg"
         rows.append(
             {
-                "path": str(img.resolve()),
+                "path": os.path.relpath(img.resolve(), out_dir.resolve()),
                 "split": "train" if fname.startswith("train") else "test",
                 "label": EXPR_TO_IDX[RAFDB_TO_CANON[int(lab)]],
             }
@@ -212,7 +213,7 @@ def prepare_affectnet(
     skipped = {"unreadable": 0, "bad_box": 0}
     for r in df.itertuples(index=False):
         src = img_root / str(r.subDirectory_filePath)
-        path = str(src.resolve())
+        path = os.path.relpath(src.resolve(), out_dir.resolve())
         if crop:
             dst = out_img / str(r.subDirectory_filePath)
             if not dst.exists():

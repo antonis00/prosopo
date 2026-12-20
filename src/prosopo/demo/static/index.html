@@ -21,7 +21,7 @@
     <span id="privacy-text">LOCAL · NOTHING STORED</span>
   </div>
   <div class="consent" role="group" aria-label="Export">
-    <label class="switch" title="Off by default. While off, nothing can leave this page. Turning it on lets you download this session's measurements (numbers only, no images or audio) as files.">
+    <label class="switch" title="Off by default. While off, nothing can be downloaded from this page and nothing leaves this computer. Turning it on lets you download this session's measurements (numbers only, no images or audio) as files.">
       <input id="in-consent" type="checkbox" role="switch">
       <span class="track" aria-hidden="true"></span>
       Allow export of this session
@@ -43,6 +43,9 @@
 
 <nav class="toolbar" aria-label="Session controls">
   <div class="group">
+    <label class="check" title="Required before the sensors start. The subject must be an adult volunteer who has agreed to be analysed, or the instructor.">
+      <input id="in-subject-consent" type="checkbox"> Subject is a consenting adult volunteer
+    </label>
     <button id="btn-sensors" class="primary" aria-pressed="false" title="Start or stop the camera (and microphone, if ticked). Nothing is captured before you click.">Start sensors</button>
     <label class="check" title="Also analyse the microphone (pitch and pauses), in this browser only">
       <input id="in-mic" type="checkbox" checked> Mic

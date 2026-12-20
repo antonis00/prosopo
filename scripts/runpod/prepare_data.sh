@@ -10,7 +10,7 @@
 #   /workspace/raw/RAF-DB/basic/{EmoLabel,Image/aligned,Annotation/manual}
 #   /workspace/raw/AffectNet/{training.csv,validation.csv,Manually_Annotated_Images}
 # Output: /workspace/data/processed/<ferplus|rafdb|affectnet7|affectnet8>/manifest.csv
-# Run it on the pod: RAF-DB manifests store absolute image paths.
+# Run it on the pod: RAF-DB manifests reference raw images by path relative to the manifest.
 set -euo pipefail
 
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
