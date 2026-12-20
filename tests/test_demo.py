@@ -606,6 +606,22 @@ def test_pos_recovers_pulse_despite_intensity_changes(fps, bpm):
     assert np.std(r.trace) == pytest.approx(1.0, rel=1e-6)
 
 
+def static_face_skin(fps, seconds, seed):
+    """Skin RGB of a face with no pulse (e.g. a photo): sensor noise plus slow drift."""
+    rng = np.random.default_rng(seed)
+    t = np.cumsum(rng.uniform(0.85, 1.15, int(seconds * fps)) / fps)
+    drift = np.cumsum(rng.normal(0, 0.05, (len(t), 1)), axis=0)
+    rgb = np.array([150.0, 110.0, 90.0]) + rng.normal(0, 0.3, (len(t), 3))
+    return t, rgb + drift * np.array([1.0, 0.8, 0.7])
+
+
+@pytest.mark.parametrize("fps", [10, 15, 30])
+def test_rppg_never_reports_pulse_for_static_face(fps):
+    # Regression: a still photo used to get a "fair" heart rate in about 7-9% of windows.
+    usable = [rppg.estimate(*static_face_skin(fps, 12, seed)).usable for seed in range(100)]
+    assert not any(usable)
+
+
 def test_chrom_recovers_pulse():
     t, rgb = synthetic_skin(30, 20, 84, seed=3, illum=0.01)
     assert rppg.estimate(t, rgb, "chrom").bpm == pytest.approx(84, abs=2.0)
