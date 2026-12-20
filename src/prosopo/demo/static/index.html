@@ -1,0 +1,240 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <title>Prosopo · Affect Instrument (educational demo)</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+<header class="topbar">
+  <div class="brand">
+    <span class="brand-mark" aria-hidden="true"></span>
+    <span class="brand-name">PROSOPO</span>
+    <span class="brand-sub">Affect instrument · classroom demo</span>
+  </div>
+  <div id="privacy" class="privacy ok" role="status" aria-live="polite"
+       title="Runs locally. Frames are analysed in memory and discarded; audio is analysed in this browser and never uploaded; nothing is written to disk. Export happens only in this browser, after you enable it.">
+    <span class="privacy-dot" aria-hidden="true"></span>
+    <span id="privacy-text">LOCAL · NOTHING STORED</span>
+  </div>
+  <div class="consent" role="group" aria-label="Export">
+    <label class="switch" title="Off by default. While off, nothing can be downloaded from this page and nothing leaves this computer. Turning it on lets you download this session's measurements (numbers only, no images or audio) as files.">
+      <input id="in-consent" type="checkbox" role="switch">
+      <span class="track" aria-hidden="true"></span>
+      Allow export of this session
+    </label>
+    <button id="btn-json" class="small export" disabled title="Download the session (frames, events, rounds, baseline) as JSON. Numbers only: no images or audio.">JSON</button>
+    <button id="btn-csv-frames" class="small export" disabled title="Download per-frame measurements as CSV">Frames</button>
+    <button id="btn-csv-rounds" class="small export" disabled title="Download rounds (index, call, ground truth) as CSV">Rounds</button>
+  </div>
+  <div class="status">
+    <span class="status-item" title="Camera"><span class="k">CAM</span> <span id="st-cam" class="v led off">OFF</span></span>
+    <span class="status-item" title="Microphone (analysed in the browser only)"><span class="k">MIC</span> <span id="st-mic" class="v led off">OFF</span></span>
+    <span class="status-item"><span class="k">STATE</span> <span id="st-phase" class="v phase">IDLE</span></span>
+    <span class="status-item"><span class="k">SESSION</span> <span id="st-clock" class="v">00:00</span></span>
+    <span class="status-item"><span class="k">FRAMES</span> <span id="st-frames" class="v">0</span></span>
+    <span class="status-item"><span class="k">BASELINE</span> <span id="st-baseline" class="v">NONE</span></span>
+    <span class="status-item"><span class="k">SERVER</span> <span id="st-server" class="v">…</span></span>
+  </div>
+</header>
+
+<nav class="toolbar" aria-label="Session controls">
+  <div class="group">
+    <label class="check" title="Required before the sensors start. The subject must be an adult volunteer who has agreed to be analysed, or the instructor.">
+      <input id="in-subject-consent" type="checkbox"> Subject is a consenting adult volunteer
+    </label>
+    <button id="btn-sensors" class="primary" aria-pressed="false" title="Start or stop the camera (and microphone, if ticked). Nothing is captured before you click.">Start sensors</button>
+    <label class="check" title="Also analyse the microphone (pitch and pauses), in this browser only">
+      <input id="in-mic" type="checkbox" checked> Mic
+    </label>
+  </div>
+  <span class="sep" aria-hidden="true"></span>
+  <div class="group">
+    <button id="btn-calib" title="Record the subject's baseline while they answer neutral questions (key C)">Calibrate <kbd>C</kbd></button>
+    <label class="inline" title="Calibration length in seconds">
+      <input id="in-calib" type="number" min="10" max="120" step="5" value="20"> s
+    </label>
+    <button id="btn-start" title="Open a question window when you finish asking (key S)">Start question <kbd>S</kbd></button>
+    <button id="btn-end" title="Close the answer window and compute the index (key E)">End answer <kbd>E</kbd></button>
+  </div>
+  <span class="sep" aria-hidden="true"></span>
+  <div class="group">
+    <span class="group-label">Ground truth</span>
+    <button id="btn-truth" class="gt" title="Operator records that the answer was truthful (key T)">Truth <kbd>T</kbd></button>
+    <button id="btn-lie" class="gt" title="Operator records that the answer was a lie (key L)">Lie <kbd>L</kbd></button>
+  </div>
+  <span class="sep" aria-hidden="true"></span>
+  <div class="group">
+    <label class="inline" title="The instrument calls LIE when the answer's index exceeds this value">
+      Thr <input id="in-threshold" type="number" min="1" max="99" step="1" value="50">
+    </label>
+    <label class="inline" title="Width of frames sent to the local server. Larger helps the pupil estimate but lowers FPS.">
+      <select id="in-width" aria-label="Frame width"><option>320</option><option selected>480</option><option>640</option><option>960</option></select> px
+    </label>
+    <label class="inline" title="Time span shown in the traces">
+      <select id="in-span" aria-label="Trace span"><option>30</option><option selected>60</option><option>120</option><option>300</option></select> s
+    </label>
+  </div>
+  <div class="group right">
+    <button id="btn-reset" class="danger" title="Clear the session from memory">Reset</button>
+  </div>
+</nav>
+
+<main class="grid">
+  <div class="col col-left">
+    <section class="panel camera" aria-label="Camera">
+      <div class="panel-head">
+        <h2>Camera</h2>
+        <span class="readout" id="cam-readout">DET — · — fps · — ms</span>
+      </div>
+      <div class="video-wrap">
+        <video id="video" autoplay playsinline muted></video>
+        <canvas id="overlay"></canvas>
+        <figure id="xai-inset" class="xai-inset" hidden>
+          <img id="xai-crop" alt="Aligned face crop with saliency heatmap">
+          <figcaption id="xai-caption">—</figcaption>
+        </figure>
+        <div id="cam-msg" class="cam-msg"><span>Camera and microphone are off.<br>Click <b>Start sensors</b> to begin.</span></div>
+      </div>
+      <div class="xai-bar">
+        <button id="btn-explain" class="small" title="Compute a heatmap of the face regions driving the current prediction (key X). Takes a few seconds on CPU.">Explain <kbd>X</kbd></button>
+        <select id="in-xai-method" class="small" aria-label="Explanation method" title="SmoothGrad: averaged input gradients. Occlusion: probability drop when a patch is greyed out.">
+          <option value="smoothgrad" selected>SmoothGrad</option>
+          <option value="occlusion">Occlusion</option>
+        </select>
+        <label class="inline range" title="Heatmap opacity">
+          <span class="range-label">Opacity</span> <input id="in-xai-opacity" type="range" min="0" max="100" value="65" aria-label="Heatmap opacity">
+        </label>
+        <button id="btn-xai-clear" class="small ghost" disabled title="Hide the heatmap">Clear</button>
+      </div>
+      <div id="xai-status" class="readout xai-status"></div>
+      <div class="panel-foot">
+        <span id="face-readout">NO FACE</span>
+        <span id="fps-warning" class="warn" title="Micro-expressions can last 1/25 s. Research uses 100+ fps cameras; a webcam at this rate misses many of them.">—</span>
+      </div>
+    </section>
+
+    <section class="panel expression" aria-label="Expression">
+      <div class="panel-head">
+        <h2>Expression</h2>
+        <span class="readout" title="Facial expression classifier output for the largest face. It describes the face, not the person's inner state.">model output · largest face</span>
+      </div>
+      <div class="expr-top">
+        <span id="expr-label" class="expr-label">—</span>
+        <span id="expr-conf" class="num dim">—</span>
+      </div>
+      <div class="expr-body">
+        <div id="bars" class="bars"></div>
+        <div class="va-side">
+        <canvas id="va-plot" width="96" height="96" title="Valence (x) vs arousal (y), last 3 s"></canvas>
+      <div class="va-readouts">
+        <div class="kv" title="Valence: predicted pleasantness of the displayed expression, -1 (negative) to +1 (positive)."><span class="k">VALENCE</span><span id="val" class="num">—</span></div>
+        <div class="kv" title="Arousal: predicted activation/intensity of the displayed expression, -1 (calm) to +1 (excited). Talking and laughing raise it too."><span class="k">AROUSAL</span><span id="aro" class="num">—</span></div>
+        <div class="kv" title="P(positive) - P(negative) from the expression probabilities"><span class="k">SENT.</span><span id="sent" class="num">—</span></div>
+      </div>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <section class="panel traces" aria-label="Signal traces">
+    <div class="panel-head">
+      <h2>Signals</h2>
+      <span class="readout" id="trace-readout" title="Solid line Qn: question marker. Dashed line: answer end, labelled with the index and the call (T/L). Shaded: baseline. Hatched: pause.">Qn question · ┆ answer (index, T/L) · shaded baseline · hatched pause</span>
+    </div>
+    <div class="vitals">
+      <div class="tile" id="tile-hr" title="Pulse rate from subtle skin-colour changes on the forehead and cheeks (rPPG, POS method). Motion, talking, changing light and low frame rate degrade it. Not a medical measurement.">
+        <span class="tile-k">Heart rate <span class="tag">rPPG</span></span>
+        <span class="tile-v"><span id="hr-bpm" class="big">—</span><span class="unit">bpm</span></span>
+        <span class="tile-s"><span id="hr-quality" class="badge">OFF</span> <span id="hr-note" class="dim">—</span></span>
+      </div>
+      <div class="tile" id="tile-pitch" title="Voice fundamental frequency (YIN, 40 ms frames), computed in this browser. The microphone hears everyone in the room, including the operator.">
+        <span class="tile-k">Voice pitch <span class="tag">F0</span></span>
+        <span class="tile-v"><span id="f0-hz" class="big">—</span><span class="unit">Hz</span></span>
+        <span class="tile-s"><span id="voice-state" class="badge">MIC OFF</span> <span id="voice-level" class="dim">—</span></span>
+      </div>
+      <div class="tile" id="tile-pause" title="Pauses: level below the adaptive noise floor + 9 dB for at least 250 ms.">
+        <span class="tile-k">Pauses <span class="tag">last 30 s</span></span>
+        <span class="tile-v"><span id="pause-n" class="big">—</span><span class="unit" id="pause-unit">pauses</span></span>
+        <span class="tile-s dim" id="pause-sub">—</span>
+      </div>
+      <div class="tile" id="tile-lat" title="Response latency: from Start question to the first voiced speech (3 consecutive voiced frames). Press S right after you finish asking.">
+        <span class="tile-k">Latency <span class="tag">response</span></span>
+        <span class="tile-v"><span id="lat-s" class="big">—</span><span class="unit">s</span></span>
+        <span class="tile-s dim" id="lat-sub">press S after asking</span>
+      </div>
+    </div>
+    <div class="trace-body">
+      <div class="trace-labels" id="trace-labels"></div>
+      <div class="trace-canvas-wrap" id="trace-wrap"><canvas id="traces"></canvas></div>
+    </div>
+  </section>
+
+  <section class="panel index" aria-label="Deception index">
+    <div class="panel-head">
+      <h2>Deception index</h2>
+      <button id="btn-info" class="info" aria-expanded="false" aria-controls="formula" title="How the index is computed">i</button>
+    </div>
+    <div id="formula" class="popover" hidden>
+      <p class="mono">z<sub>k</sub> = clip((x<sub>k</sub> − μ<sub>k</sub>) / max(σ<sub>k</sub>, floor<sub>k</sub>), −4, 4)</p>
+      <p class="mono">index = 100 · Φ( Σ w<sub>k</sub> z<sub>k</sub> / Σ w<sub>k</sub> )</p>
+      <p>x<sub>k</sub>: mean of channel k over a 3 s window. Face channels (arousal, expression volatility,
+        micro-expression rate, head motion, pupil size) have weight 1. Optional channels (heart rate,
+        voice pitch in semitones, pause fraction) have weight 0 unless ticked below.
+        μ<sub>k</sub>, σ<sub>k</sub>: mean and spread of the same 3 s windows during calibration.
+        Φ: standard normal CDF. Channels without data are skipped. An answer's index is the mean over
+        its 3 s windows (0.5 s stride). The call is LIE when the index exceeds the threshold.</p>
+      <p>50 means "like this person's calm baseline". The index rises with talking, thinking,
+        laughing, embarrassment, moving and being watched, whether the answer is true or not.
+        No combination of these signals has been shown to identify lies.</p>
+    </div>
+    <div class="index-top">
+      <span id="idx-live" class="index-num">—</span>
+      <div class="index-meta">
+        <span class="dim">LIVE · last 3 s vs own baseline</span>
+        <div class="gauge"><div id="gauge-fill" class="gauge-fill"></div><div id="gauge-thr" class="gauge-thr"></div></div>
+        <span class="dim scale"><span>0</span><span>50</span><span>100</span></span>
+      </div>
+    </div>
+    <table class="ztable" aria-label="Channel z-scores">
+      <thead><tr><th title="Included in the index">in</th><th>channel</th><th class="r">value</th><th class="r">z</th><th></th></tr></thead>
+      <tbody id="ztable"></tbody>
+    </table>
+    <div class="call-box">
+      <div class="kv"><span class="k">LAST ROUND</span><span id="call-round" class="num">—</span></div>
+      <div class="kv"><span class="k">ANSWER INDEX</span><span id="call-index" class="num">—</span></div>
+      <div class="kv"><span class="k">INSTRUMENT CALL</span><span id="call-call" class="num call">—</span></div>
+      <div id="call-prompt" class="prompt">Start sensors, then calibrate a baseline.</div>
+    </div>
+
+    <h3>Teaching mode · calls vs ground truth</h3>
+    <div class="score">
+      <div class="kv"><span class="k">ROUNDS</span><span id="sc-rounds" class="num">0</span></div>
+      <div class="kv"><span class="k">CORRECT</span><span id="sc-correct" class="num">0</span></div>
+      <div class="kv"><span class="k">ACCURACY</span><span id="sc-acc" class="num">—</span></div>
+      <div class="kv" title="Wilson score interval for the accuracy"><span class="k">95% CI</span><span id="sc-ci" class="num">—</span></div>
+      <div class="kv" title="Exact two-sided binomial test against 50% (coin flip)"><span class="k">p vs 50%</span><span id="sc-p" class="num">—</span></div>
+      <div class="kv" title="Accuracy of always guessing the more common answer type in this session"><span class="k">ALWAYS-GUESS</span><span id="sc-major" class="num">—</span></div>
+    </div>
+    <p id="sc-interp" class="interp">No rounds yet.</p>
+    <div class="rounds-wrap">
+      <table class="rounds" aria-label="Rounds">
+        <thead><tr><th>Q</th><th class="r">dur</th><th class="r" title="Response latency">lat</th><th class="r">index</th><th>call</th><th>truth</th><th></th></tr></thead>
+        <tbody id="rounds"></tbody>
+      </table>
+    </div>
+  </section>
+</main>
+
+<footer class="disclaimer" role="note">
+  <strong>Educational demo. Facial signals cannot reliably detect lies.</strong>
+  <span class="dim">Model outputs describe faces and voices, not intentions. Heart rate and voice measures are not medical. See README for methods and limitations.</span>
+</footer>
+
+<script src="/static/voice-dsp.js"></script>
+<script src="/static/app.js"></script>
+</body>
+</html>

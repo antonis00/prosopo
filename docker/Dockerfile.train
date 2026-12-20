@@ -1,0 +1,93 @@
+# syntax=docker/dockerfile:1.7
+#
+# GPU training image for RunPod (or any NVIDIA host). See docs/RUNPOD.md.
+#
+#   docker build -f docker/Dockerfile.train -t <registry>/prosopo-train:<tag> .
+#   docker run --rm --gpus all -v /path/to/workspace:/workspace \
+#     <registry>/prosopo-train:<tag> rafdb_clip
+#
+# Arguments after the image name go to scripts/runpod/train.sh
+# (experiment name, then Hydra overrides). `bash` instead gives a shell.
+#
+# Nothing dataset-related is baked in: datasets, the pretrained-weight caches and the outputs
+# live on the RunPod network volume mounted at /workspace. AffectNet and RAF-DB are
+# research-only; never copy them into an image or push such an image to a public registry.
+#
+# Base image. uv.lock pins torch 2.16.0 from PyPI, whose Linux wheel bundles its own CUDA 13.2
+# runtime, cuDNN 9 and NCCL (nvidia-* / cuda-* wheels). The base therefore only needs glibc
+# and the NVIDIA container hooks, so the default is NVIDIA's small CUDA 13.2 "base" image.
+# The official PyTorch image with the matching versions is
+#   pytorch/pytorch:2.16.0-cuda13.2-cudnn9-runtime
+# and works as BASE_IMAGE too, but adds a second (conda) copy of torch that the locked
+# environment does not use (~3.5 GB compressed). Either way the host driver must support
+# CUDA 13.2 (driver >= 580); on RunPod filter pods by "CUDA version 13.2" or newer.
+
+ARG BASE_IMAGE=nvidia/cuda:13.2.1-base-ubuntu24.04
+ARG UV_VERSION=0.13.6
+
+FROM ghcr.io/astral-sh/uv:${UV_VERSION} AS uv
+
+FROM ${BASE_IMAGE}
+
+ARG PYTHON_VERSION=3.12
+ARG EXTRAS="tracking"
+
+SHELL ["/bin/bash", "-o", "pipefail", "-c"]
+
+# git: train.py records the commit; libgl/libglib: OpenCV; curl/ca-certificates: runpodctl
+# and the YuNet download; tini: clean signal handling for PID 1.
+# hadolint ignore=DL3008
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends \
+        ca-certificates curl git tini libglib2.0-0 libgl1 \
+    && rm -rf /var/lib/apt/lists/*
+
+COPY --from=uv /uv /uvx /usr/local/bin/
+
+ENV UV_COMPILE_BYTECODE=1 \
+    UV_LINK_MODE=copy \
+    UV_PYTHON_INSTALL_DIR=/opt/python \
+    UV_PROJECT_ENVIRONMENT=/opt/venv \
+    UV_FROZEN=1 \
+    PYTHONUNBUFFERED=1
+
+WORKDIR /opt/prosopo
+
+# Locked dependencies first (layer cache), then the project itself.
+COPY pyproject.toml uv.lock README.md ./
+RUN --mount=type=cache,target=/root/.cache/uv \
+    uv python install "${PYTHON_VERSION}" \
+    && read -ra extras <<<"${EXTRAS}" \
+    && uv sync --frozen --no-dev --no-install-project --python "${PYTHON_VERSION}" \
+        "${extras[@]/#/--extra=}"
+
+COPY src ./src
+COPY scripts ./scripts
+RUN --mount=type=cache,target=/root/.cache/uv \
+    read -ra extras <<<"${EXTRAS}" \
+    && uv sync --frozen --no-dev --no-editable "${extras[@]/#/--extra=}" \
+    && /opt/venv/bin/python -c "import torch, prosopo.train, prosopo.fairness; \
+print('torch', torch.__version__, 'cuda', torch.version.cuda); \
+assert torch.version.cuda is not None, 'expected a CUDA build of torch'"
+
+# Optional non-root user (RunPod runs containers as root by default; volume permissions are
+# simplest as root). Build with --build-arg RUN_AS=prosopo to drop privileges; the user then
+# needs write access to /workspace.
+ARG RUN_AS=root
+RUN if [ "${RUN_AS}" != "root" ]; then \
+        useradd --create-home --uid 10001 "${RUN_AS}"; \
+    fi
+
+# train.sh uses the installed environment directly instead of `uv run`.
+ENV PATH=/opt/venv/bin:$PATH \
+    VIRTUAL_ENV=/opt/venv \
+    PROSOPO_REPO_DIR=/opt/prosopo \
+    PROSOPO_NO_UV=1 \
+    HF_HOME=/workspace/.cache/huggingface \
+    PROSOPO_CACHE=/workspace/.cache/prosopo
+
+WORKDIR /workspace/prosopo-runs
+USER ${RUN_AS}
+
+ENTRYPOINT ["/usr/bin/tini", "--", "/opt/prosopo/scripts/runpod/entrypoint.sh"]
+CMD ["--help"]

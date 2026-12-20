@@ -1,0 +1,16 @@
+name: dinov2_vit_b14
+backbone: vit_base_patch14_dinov2.lvd142m
+pretrained: true
+img_size: 224
+drop_rate: 0.1
+drop_path_rate: 0.1
+# Layer-wise LR decay, see clip_vit_b16.yaml.
+lr: 1.0e-4
+layer_decay: 0.7
+backbone_lr_mult: 0.05  # only used when layer_decay is null
+weight_decay: 0.05
+warmup_epochs: 1.0
+label_smoothing: 0.1
+va_weight: 0.5
+tta_flip: true
+ema_decay: 0.9998
